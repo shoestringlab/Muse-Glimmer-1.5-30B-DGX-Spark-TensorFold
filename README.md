@@ -151,5 +151,5 @@ Env knobs: `MODEL_DIR`, `DRAFTER_DIR`, `MODEL_ID`, `HF_REVISION`, `DRAFTER_REPO`
 - Muse Glimmer 1.5 weights, drafter heads and perception encoder: **Apache 2.0** (model card header + LICENSE), with
   Meta's Muse Glimmer 1.5 Usage Policy (`USAGE_POLICY.md`) applying to use.
 - TensorFold: **Apache 2.0** (`LICENSE` in the pinned tree).
-- The recipe scripts in this folder are Apache 2.0-compatible; the model card and usage policy travel with the
-  downloaded checkpoint files.
+- The recipe scripts in this folder are licensed under the MIT License ([`LICENSE`](LICENSE)); upstream credits are in
+  [CREDITS.md](CREDITS.md). The model card and usage policy travel with the downloaded checkpoint files.
