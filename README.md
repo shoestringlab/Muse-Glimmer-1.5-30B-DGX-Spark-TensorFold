@@ -60,10 +60,11 @@ top 16, ModelOpt W4A16_NVFP4, `kv_cache_quant_algo=null`.
   xhigh. There is no `enable_thinking` template switch: `chat_template_kwargs.enable_thinking=false` or
   `reasoning_effort: none` hides the self-reasoning trace from the reply and renders the lowest effort (low, 8); the
   model still thinks at low strength. `REASONING_EFFORT` accepts only the four template levels.
-- Prompt cache: recipe defaults `PROMPT_CACHE_GIB=0` (explicit budget 0 turns the host prompt cache off). At 1M the
-  engine default 16 GiB cache would come out of pool pages and cost full-window streams. PR receipt verified chat
-  prompt-cache reuse with the default active cache (`reused/reused`); raw `/v1/completions` does not cache. A positive
-  budget here consumes pool pages — lower `PARALLEL` or raise the gate if you enable it.
+- Prompt cache: recipe defaults `PROMPT_CACHE_GIB=16`, so the host prompt cache is on by default; explicit budget `0`
+  turns it off. The cache budget comes out of the pool pages and is included in the memory gate (see below): at 1M the
+  16 GiB cache consumes pool pages, and profiles pin 16 with a recomputed gate. PR receipt verified chat prompt-cache
+  reuse with the default active cache (`reused/reused`); raw `/v1/completions` does not cache. If you change the budget,
+  recompute the gate or lower `PARALLEL`.
 - Admission/refusals: `PastContext`, `NoFreeSlot`, `PastPages`, `ParallelPastRound` (at most 128 streams), no stream
   fitting after weights (`NoStreamFits`), non-finite logits; `--parallel` cap profile uses 4.
 
@@ -79,13 +80,14 @@ device**; drafter host predecessor/successor codebooks add ~0.19 GiB. Source ari
   × 2 B BF16) = 13.006 GiB; fixed = sliding ring 102,236,160 B + page table 8,192 B + DFlash-2 tap ring 138,444,800 B
   + drafter ring 44,564,480 B = 285,253,632 B (272.0 MiB); + 256 MiB safety pad → 13.522 GiB → gate ceil **14 GiB**
 - Reserve: `TENSORFOLD_MEMORY_RESERVE_GIB=10` (pin explicit; engine default is 10% ≈ 12.2 GiB)
-- Gate: `19 + 4×14 + 5 + 0 + 10 = 90 GiB` = **92,160 MiB** (`REQUIRED_FREE_MIB`)
+- Gate: `19 + 4×14 + 5 + 16 + 10 = 106 GiB` = **108,544 MiB** (`REQUIRED_FREE_MIB`); with `PROMPT_CACHE_GIB=0`
+  it is `19 + 4×14 + 5 + 0 + 10 = 90 GiB` = **92,160 MiB**.
 
-Exact component estimate (weights+codebooks 18.553 + scratch 4.330 + 4×2049 pages 52.025 + 4×fixed 1.063 + reserve 10)
-= **85.97 GiB**, so the gate is conservative by ~4 GiB. Pool pages are planned by the engine after loading; the recipe
-gate sizes four full windows at 1M; if idle MemAvailable is below the gate, stop other work or lower `PARALLEL` —
-never lower `REQUIRED_FREE_MIB` to fit. Drafter-off gate: weights 17 + `PARALLEL`×ceil((pages×6,815,744 +
-102,244,352 + 268,435,456)/1GiB) + 5 + cache + 10; at P=4 it is 17+4×13+5+10=84 GiB.
+Exact component estimate (weights+codebooks 18.553 + scratch 4.330 + 4×2049 pages 52.025 + 4×fixed 1.063 + cache 16 +
+reserve 10) = **101.97 GiB**, so the gate is conservative by ~4 GiB. Pool pages are planned by the engine after loading;
+the recipe gate sizes four full windows at 1M; if idle MemAvailable is below the gate, stop other work or lower
+`PARALLEL` — never lower `REQUIRED_FREE_MIB` to fit. Drafter-off gate: weights 17 + `PARALLEL`×ceil((pages×6,815,744 +
+102,244,352 + 268,435,456)/1GiB) + 5 + cache + 10; at P=4 cache=16 it is 17+4×13+5+16+10=100 GiB (cache=0: 84 GiB).
 
 Disk: target checkpoint 17,401,429,896 B (~16.2 GiB disk), drafter 1,870,223,840 B (~1.74 GiB disk), ~19.27 GB total;
 image needs ~40 GB free under Docker root; recipe preflight requires 25 GB free under `$HOME`.
@@ -120,13 +122,13 @@ says NVFP4 shows 1.3% average accuracy loss vs INT4's 2.0% and "strongly consist
 ## Usage
 
 ```bash
-# defaults: CONTEXT 32768, PARALLEL 4, BF16 KV, DRAFTS 1 (NVFP4 assistant), thinking, prompt cache off
+# defaults: CONTEXT 32768, PARALLEL 4, BF16 KV, DRAFTS 1 (NVFP4 assistant), thinking, prompt cache on (16 GiB)
 ./start.sh
-CONTEXT=1048576 PARALLEL=4 ./start.sh        # profile muse-glimmer-1.5-tf-1m shape (gate 90 GiB; idle box needed)
+CONTEXT=1048576 PARALLEL=4 ./start.sh        # profile muse-glimmer-1.5-tf-1m shape (gate 106 GiB; idle box needed)
 DRY_RUN=1 CONTEXT=1048576 ./start.sh         # print docker command
 ./start.sh restart --context 1048576 --parallel 4 --allowed-host spark2.lan --allowed-host 192.168.1.7 --allowed-host llm-spark2.lan
 DRAFTS=0 ./start.sh restart                  # plain decode
-PROMPT_CACHE_GIB=16 PARALLEL=2 ./start.sh restart   # enable explicit cache budget (recompute gate)
+PROMPT_CACHE_GIB=0 ./start.sh restart        # disable host prompt cache (gate recomputes)
 ./stop.sh
 scripts/fetch.sh                             # target only; scripts/fetch.sh drafter
 scripts/prepare.sh                           # image + fetch + verify; --rebuild / --rehash

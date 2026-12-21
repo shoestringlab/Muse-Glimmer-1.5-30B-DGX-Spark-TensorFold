@@ -5,12 +5,12 @@
 # a smoke test. Stop it with ./stop.sh.
 #
 # Usage: ./start.sh [restart] [extra tensorfold-native serve args]
-#   ./start.sh                         # recipe defaults: 32768-token window, 4 streams, BF16 KV, DFlash-2 drafts
+#   ./start.sh                         # recipe defaults: 32768-token window, 4 streams, BF16 KV, DFlash-2 drafts, 16 GiB prompt cache
 #   ./start.sh restart                 # stop, then start again; the new arguments are checked before stopping
 #   ./start.sh restart --context 1048576 --parallel 4
-#   CONTEXT=1048576 PARALLEL=4 ./start.sh restart # the profile muse-glimmer-1.5-tf-1m shape: gate 90 GiB
+#   CONTEXT=1048576 PARALLEL=4 ./start.sh restart # the profile muse-glimmer-1.5-tf-1m shape: gate 106 GiB
 #   DRAFTS=0 ./start.sh restart        # no drafter (--no-drafts; gate drops weights/fixed/drafter scratch)
-#   PROMPT_CACHE_GIB=16 ./start.sh restart # explicit prompt-cache budget; it comes out of the pool pages, lower PARALLEL
+#   PROMPT_CACHE_GIB=0 ./start.sh restart # disable host prompt cache; cache budget comes out of the pool pages, lower PARALLEL or raise gate
 #   DRY_RUN=1 ./start.sh               # print the docker command and exit
 # Extra arguments go to tensorfold-native serve after the defaults, so they win.
 # Settings, from the environment or ./.env (scripts/config.sh):

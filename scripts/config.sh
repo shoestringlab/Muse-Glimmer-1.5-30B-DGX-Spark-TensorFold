@@ -97,9 +97,10 @@ TOP_P="${TOP_P:-0.95}"
 TOP_K="${TOP_K:-64}"
 # Muse Glimmer CUDA stores exact BF16 KV: 13 global layers in 512-token BF16 pages, 39 sliding layers in fixed BF16 rings.
 KV_DTYPE="${KV_DTYPE:-bf16}"
-# Explicit prompt-cache budget in GiB; 0 disables the host prompt cache. At 1M the default 16 GiB cache would take pool pages
-# from full-window streams, so the recipe defaults to 0 (profile pins 0). A positive budget comes out of the pool as well.
-PROMPT_CACHE_GIB="${PROMPT_CACHE_GIB:-0}"
+# Explicit prompt-cache budget in GiB; 16 GiB default keeps the host prompt cache on (0 disables it).
+# The cache budget comes out of the pool pages and is included in the gate below; at 1M the 16 GiB cache
+# consumes pool pages, so profiles pin 16 with a recomputed gate (PARALLEL=4 gate 106 GiB; 256K/P=16 gate 114 GiB).
+PROMPT_CACHE_GIB="${PROMPT_CACHE_GIB:-16}"
 export TENSORFOLD_MEMORY_RESERVE_GIB="${TENSORFOLD_MEMORY_RESERVE_GIB:-10}"
 
 # ---- memory accounting (values from the PR receipt + engine arithmetic) -----
@@ -114,8 +115,8 @@ export TENSORFOLD_MEMORY_RESERVE_GIB="${TENSORFOLD_MEMORY_RESERVE_GIB:-10}"
 # Engine window_rows=16: pool plan's window is CONTEXT+16, so pages = ceil((CONTEXT+16)/512) -> 2049 pages at 1M.
 # kv_gib() = ceil((pages * 6,815,744 + fixed_stream_bytes + 256 MiB safety pad) / 1 GiB); at 1M drafter-on -> 14 GiB.
 # mem_need_gib = WEIGHTS_GIB + PARALLEL*kv_gib + SCRATCH_GIB + PROMPT_CACHE_GIB + MEM_FLOOR_GIB.
-# Profile pin at CONTEXT=1048576, PARALLEL=4, DRAFTS=1, PROMPT_CACHE_GIB=0: 19 + 4*14 + 5 + 0 + 10 = 90 GiB = 92,160 MiB.
-# Exact arithmetic estimate (weights + codebooks 18.553 + scratch 4.330 + 4*2049 pages 52.025 + fixed 1.063 + reserve 10) = 85.97 GiB.
+# Profile pin at CONTEXT=1048576, PARALLEL=4, DRAFTS=1, PROMPT_CACHE_GIB=16: 19 + 4*14 + 5 + 16 + 10 = 106 GiB = 108,544 MiB.
+# Exact arithmetic estimate (weights + codebooks 18.553 + scratch 4.330 + 4*2049 pages 52.025 + fixed 1.063 + cache 16 + reserve 10) = 101.97 GiB.
 # Do NOT lower REQUIRED_FREE_MIB to fit; shrink PARALLEL instead.
 KV_PAGE_BYTES=6815744
 KV_WINDOW_ROWS=16
